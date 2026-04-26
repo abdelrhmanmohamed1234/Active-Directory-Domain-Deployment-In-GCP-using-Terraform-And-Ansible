@@ -1,0 +1,18 @@
+- name: Create Domain Users and Groups
+  hosts: dc_server
+  tasks:
+    - name: Create a Devs OU
+      win_domain_ou:
+        name: "Developers"
+        state: present
+
+    - name: Create Domain User
+      win_domain_user:
+        name: "Abdelrhman"
+        firstname: "Abdelrhman"
+        surname: "Mohamed"
+        password: "Password123!"
+        state: present
+        groups:
+          - Domain Admins
+        path: "OU=Developers,DC=abdo,DC=local"

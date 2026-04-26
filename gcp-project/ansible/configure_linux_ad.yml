@@ -1,0 +1,15 @@
+- name: Configure Linux AD Integration
+  hosts: linux
+  become: true
+  tasks:
+    - name: Allow Domain Admins to use sudo
+      copy:
+        content: "%domain\\ admins@abdo.local ALL=(ALL) NOPASSWD:ALL"
+        dest: /etc/sudoers.d/domain_admins
+        mode: '0440'
+
+    - name: Ensure home directories are created on login
+      lineinfile:
+        path: /etc/pam.d/common-session
+        line: "session optional pam_mkhomedir.so skel=/etc/skel umask=077"
+      when: ansible_os_family == "Debian"

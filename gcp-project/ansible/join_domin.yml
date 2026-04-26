@@ -1,0 +1,54 @@
+---
+- name: Prep Domain Controller
+  hosts: dc_server
+  tasks:
+    - name: Force DNS to listen on all interfaces
+      win_shell: |
+        dnscmd /resetlistenaddresses 10.0.1.3 127.0.0.1
+      ignore_errors: yes
+
+    - name: Explicitly open UDP 53 and 88 in Firewall
+      win_shell: |
+        New-NetFirewallRule -DisplayName "DNS-UDP" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 53
+        New-NetFirewallRule -DisplayName "Kerberos-UDP" -Direction Inbound -Action Allow -Protocol UDP -LocalPort 88
+      ignore_errors: yes
+
+    - name: Restart DNS and Netlogon
+      win_service:
+        name: "{{ item }}"
+        state: restarted
+      loop: [dns, netlogon]
+
+- name: Join Windows Client
+  hosts: win_client_vm
+  vars:
+    domain_name: "abdo.local"
+    domain_admin: "Administrator"
+    domain_password: "Abdel@2026_Secure"
+    dc_ip: "10.0.1.3"
+  tasks:
+    - name: Set DNS and Flush
+      win_shell: |
+        $adapter = Get-NetAdapter | Where-Object { $_.Status -eq "Up" } | Select-Object -First 1
+        Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses ("{{ dc_ip }}")
+        ipconfig /flushdns
+
+    - name: Final Diagnostic - Can we resolve now?
+      win_shell: nslookup abdo.local
+      register: ns_check
+
+    - name: Show NSLOOKUP Result
+      debug:
+        var: ns_check.stdout_lines
+
+    - name: Join Windows Domain
+      win_domain_membership:
+        dns_domain_name: "{{ domain_name }}"
+        domain_admin_user: "{{ domain_admin }}@{{ domain_name }}"
+        domain_admin_password: "{{ domain_password }}"
+        state: domain
+      register: domain_join
+
+    - name: Reboot Windows Client
+      win_reboot:
+      when: domain_join.changed

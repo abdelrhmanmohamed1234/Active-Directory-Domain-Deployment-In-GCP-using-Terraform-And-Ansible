@@ -1,0 +1,40 @@
+---
+- name: Deploy Active Directory Domain Controller
+  hosts: dc_server
+  vars:
+    # --- CHANGE THESE VALUES ---
+    domain_name: "lab.local"
+    safe_mode_password: "YourStrongPassword123!" 
+    # ---------------------------
+  tasks:
+    - name: Install Active Directory Domain Services
+      win_feature:
+        name: AD-Domain-Services
+        state: present
+        include_management_tools: yes
+
+    - name: Promote Server to Domain Controller
+      win_domain_controller:
+        dns_domain_name: "{{ domain_name }}"
+        domain_mode: WinThreshold
+        forest_mode: WinThreshold
+        safe_mode_password: "{{ safe_mode_password }}"
+        install_dns: yes
+        state: domain_controller
+      register: ad_promotion
+
+    - name: Reboot after Promotion
+      win_reboot:
+        msg: "Rebooting to finalize Domain Controller promotion"
+        pre_reboot_delay: 15
+      when: ad_promotion.changed
+
+- name: Prepare Client for Joining
+  hosts: win_client_vm
+  tasks:
+    - name: Set DNS to point to the new Domain Controller
+      win_dns_client:
+        adapter_names: "*"
+        ipv4_addresses: 
+          - "{{ hostvars['dc_server']['ansible_host'] }}"
+      # This ensures the client can find 'lab.local' in the next step.
